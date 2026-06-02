@@ -1,0 +1,70 @@
+apply plugin: 'com.android.application'
+
+android {
+    // FIX: compile/target SDK bumped to 34 (Android 14) — required by Play Store
+    // since August 2024 for existing apps, and necessary to avoid build warnings
+    // about deprecated APIs on modern toolchains.
+    compileSdkVersion 34
+    buildToolsVersion '34.0.0'
+
+    defaultConfig {
+        // Keep two lines around applicationId unchanged to allow use of patch for F-Droid build
+
+        applicationId "net.basov.lws.fdroid"
+
+        // End of strings reserved for F-Droid patch
+        minSdkVersion 10
+        targetSdkVersion 34
+
+        versionCode 70001
+        versionName "07.00.01"
+    }
+
+    applicationVariants.all { variant ->
+        variant.outputs.all { output ->
+            outputFileName = "lWS.${variant.versionName}.apk"
+            if (variant.getBuildType().isMinifyEnabled()) {
+                variant.assemble.doLast {
+                    copy {
+                        from variant.mappingFile
+                        into output.outputFile.parent
+                        rename { String fileName ->
+                            "lWS." + versionName + "_mapping.txt"
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled true
+            shrinkResources true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.txt'
+            zipAlignEnabled true
+            resValue "string", "git_describe", getGitRevParseInfo("describe --tags --abbrev=1")
+        }
+        betta {
+            minifyEnabled true
+            shrinkResources true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.txt'
+            debuggable false
+            resValue "string", "git_describe", getGitRevParseInfo("describe --tags --abbrev=1")
+        }
+        debug {
+            debuggable true
+            resValue "string", "git_describe", getGitRevParseInfo("describe --tags --abbrev=1")
+        }
+    }
+}
+
+static def getGitRevParseInfo(what) {
+    try {
+        def cmd = "git " + what + " HEAD"
+        def proc = cmd.execute()
+        return proc.text.trim()
+    } catch (Exception e) {
+        return "unknown"
+    }
+}
