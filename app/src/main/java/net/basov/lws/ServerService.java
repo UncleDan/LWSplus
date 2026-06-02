@@ -76,7 +76,7 @@ public class ServerService extends Service {
             final SharedPreferences prefs =
                     PreferenceManager.getDefaultSharedPreferences(getApplicationContext());
 
-            boolean httpsEnabled = prefs.getBoolean(getString(R.string.pk_https_enabled), false);
+            boolean httpsEnabled = prefs.getBoolean(getString(R.string.pk_https_enabled), true);
 
             // Resolve IP address
             ipAddress = resolveIpAddress();

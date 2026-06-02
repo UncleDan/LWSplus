@@ -24,7 +24,7 @@
         android:key="@string/pk_https_enabled"
         android:singleLine="true"
         android:title="Enable HTTPS (self-signed)"
-        android:defaultValue="false"
+        android:defaultValue="true"
         android:summary="Generates a self-signed certificate. Browser will show a security warning — accept the exception to proceed." />
 
 </PreferenceScreen>

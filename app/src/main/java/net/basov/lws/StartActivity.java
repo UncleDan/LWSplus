@@ -287,7 +287,7 @@ public class StartActivity extends Activity {
                 final SharedPreferences prefsForUrl =
                         PreferenceManager.getDefaultSharedPreferences(this);
                 boolean httpsOn = prefsForUrl.getBoolean(
-                        getString(R.string.pk_https_enabled), false);
+                        getString(R.string.pk_https_enabled), true);
                 final String url =
                         (httpsOn ? "https://" : "http://")
                         + ipAddress

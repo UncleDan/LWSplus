@@ -1,56 +1,92 @@
-## lightweight Web Server (lWS) for Android
+# LWS+ — lightweight Web Server with HTTPS
 
-<a href="https://play.google.com/store/apps/details?id=net.basov.lws.r"><img src="https://play.google.com/intl/en_us/badges/images/generic/en_badge_web_generic.png" height="80" alt="Available on Google Play" /></a>
-<a href="https://travis-ci.org/mvbasov/lWS"><img src="https://travis-ci.org/mvbasov/lWS.svg?branch=master" alt="Tavis CI Build Status" /></a>
-<a href="https://f-droid.org/en/packages/net.basov.lws.fdroid/"><img src="https://f-droid.org/badge/get-it-on.png" height="80" alt="Available on F-Droid" /></a>
+> **LWS+** è un fork aggiornato e potenziato di [lWS](https://github.com/mvbasov/lWS) di Mikhail Basov.  
+> Serve contenuto statico dalla memoria del dispositivo Android tramite HTTP o **HTTPS con certificato auto-firmato**, senza dipendenze esterne.
 
-<table>
-  <tr>
-    <td width="20%"><img style="max-width:25%;height:auto" src="ic_launcher-web.png" alt="lWS" /><h3 align="center">lWS</h3></td>
-    <td width="80%">
-      <h3>It is ...</h3>
-      <ul>
-  <li>... Web Server for static content.</li>
-  <li>... lightweight. APK size less then 100 Kb.</li>
-  <li>... as simple as possible. Only essential features implemented.</li>
-  <li>... open. <a href="https://github.com/mvbasov/lWS">Source code</a> released under GPL-3.0.</li>
-  <li>... personal solution. It is not optimized/tested for many parallel connections and large file transfer.</li>
-  <li>... network state responsive. Require WiFi connected or tethering enabled. Service stop automatically if network disconnected.</li>
-  <li>... connect to lopback interface if no other available.</li>
-  </ul>
-    </td>
-  </tr>
-</table>
+---
 
-### Derivate from
-This project based on [another open source project](https://github.com/bodeme/androidwebserver)
-Unfortunately, original project didn't maintained for 3 years.
+## Credits
 
-### What is configurable
-* Document root. Path may be entered as text or optional elected using OI File Manager.
-* Port. May be from 1024 to 65535. Default is 8080
-In attempt to set wrong value parameter automatically set to default.
+| Ruolo | Autore | Progetto |
+|-------|--------|---------|
+| Autore originale | **Markus Bode** | [androidwebserver](https://github.com/bodeme/androidwebserver) (2009–2014) |
+| Autore principale lWS | **Mikhail Basov** | [mvbasov/lWS](https://github.com/mvbasov/lWS) (2017–2018) |
+| Icone file listing | **Feather Icons** | [feathericons.com](https://feathericons.com/) — MIT License |
+| Ordinamento directory | **wmentzel** | [table-sort](https://github.com/wmentzel/table-sort) — GPL-3.0 |
+| Fork LWS+ | **UncleDan / Daniele Lolli** | questo repository |
 
-### Document root
-Document root by default set to application private directory. Example index file automatically created. It is safe configuration. You can place your pages in this directory. But be carefully! If you use Android 5.0 or above and deinstall the application this directory and it's content will be removed.
+LWS+ è distribuito sotto licenza **GPL-3.0**, come il progetto originale.  
+Vedere il file [LICENSE](LICENSE) per il testo completo.
 
-### "Open in browser" and "Send URL"
-After server starts you can press "Open in browser" button for check.
-You can send working server URL to another device by Bluetooth, Android Beam, E-Mail and other way available on your device.
+---
 
-### On screen log
-The application has no permanent logging. I treat this as redundant functionality. I doing my best to make notification actual all time. On screen log actual only then application visible. Log screen may be cleared after returning from background.
+## Cosa fa
 
-### Security warning
-You can change document root to any readable point of file system, but you need to understand what are you doing.
-<b>Be careful: you could (suddenly?) create the configuration so way, than anyone on the same WiFi network could access to the data on your device either you don't like it.</b>
-All files from document root and below available for reading without any restrictions to anyone who connected to network and known URL of the server.
+- Serve file statici (HTML, immagini, video, audio, PDF, archivi…) dalla memoria del dispositivo
+- **HTTPS abilitato di default** con certificato RSA 2048-bit auto-firmato, generato al primo avvio e persistito — nessuna dipendenza esterna (usa Bouncy Castle già incluso in Android)
+- Listing directory interattivo con ordinamento per nome / data / dimensione
+- Supporto Range requests (streaming video/audio)
+- Funziona su WiFi e in modalità Hotspot/Tethering
+- Si ferma automaticamente se la rete si disconnette
+- Notifica persistente con pulsante Stop
+- Integrazione opzionale con **CX File Explorer** per selezionare la document root
 
-### License
-lWS is licensed under the [GPLv3 License](LICENSE) because [original project](https://github.com/bodeme/androidwebserver)
-Directory listing sort based on [this project](https://github.com/wmentzel/table-sort) licensed under GPL-3.0
+---
 
-### Artwork
-* File listing icons from [Feather project](https://feathericons.com/) released under MIT license.
-* Application icon designed specially for this application.
+## Novità rispetto a lWS originale
 
+| Area | Modifica |
+|------|---------|
+| **HTTPS** | Certificato auto-firmato generato internamente, keystore BKS persistente, TLS 1.2/1.3 |
+| **Target SDK** | Aggiornato a API 36 (Android 16) |
+| **Sicurezza** | Directory traversal fix post-URL-decode; `PendingIntent FLAG_IMMUTABLE` |
+| **Network API** | `ConnectivityManager.NetworkCallback` (API 24+) al posto del broadcast deprecato |
+| **Preferenze** | Migrazione a `androidx.preference` |
+| **File explorer** | OI File Manager → CX File Explorer + `ACTION_OPEN_DOCUMENT_TREE` nativo (API 21+) |
+| **Build** | AGP 8.7, Gradle 8.9, Java 17, `mavenCentral()` (jcenter offline) |
+| **Bug fix** | NPE su `readLine()`, MIME type per `.c/.cpp/.sh/.py`, memory leak `clientList` |
+
+---
+
+## Requisiti
+
+- Android 5.0+ (API 21)
+- Connessione WiFi oppure Hotspot attivo (o loopback 127.0.0.1 per test locali)
+
+---
+
+## Utilizzo rapido
+
+1. Avviare l'app e premere il pulsante **Start**
+2. Il server parte su `https://IP:8080/` (porta e document root configurabili)
+3. Nel log viene stampato il fingerprint SHA-256 del certificato
+4. Aprire l'URL nel browser → accettare l'avviso di sicurezza una volta
+5. Per condividere l'URL con un altro dispositivo usare il pulsante **Send URL** o il QR Code
+
+### HTTPS e certificato auto-firmato
+
+Il certificato viene generato al primo avvio e salvato in `filesDir/lws_keystore.bks`.  
+Il fingerprint SHA-256 è visibile nel log ogni volta che il server parte in modalità HTTPS.  
+Per verificarlo nel browser: *Dettagli certificato → Impronta digitale SHA-256*.
+
+Per disabilitare HTTPS: **Impostazioni → Enable HTTPS** → deselezionare.
+
+---
+
+## Struttura del progetto
+
+```
+app/src/main/java/net/basov/lws/
+├── Constants.java          Costanti globali e nomi keystore
+├── Server.java             Thread TCP/SSL che accetta connessioni
+├── ServerHandler.java      Gestisce ogni singola richiesta HTTP/HTTPS
+├── ServerService.java      Foreground Service Android
+├── SslHelper.java          Generazione certificato auto-firmato e SSLServerSocket
+├── StartActivity.java      Activity principale (UI)
+└── PreferencesActivity.java Schermata impostazioni
+
+app/src/main/res/
+├── xml/preferences.xml     Definizione preferenze
+├── xml/backup_rules.xml    Esclusione keystore dal backup (legacy)
+└── xml/data_extraction_rules.xml  Esclusione keystore (API 31+)
+```
