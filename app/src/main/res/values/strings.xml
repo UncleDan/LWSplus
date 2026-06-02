@@ -326,6 +326,7 @@ tbody>tr:nth-child(odd) {
     <string name="pk_port">prefPort</string>
     <string name="pk_pref_changed">prefChanged</string>
     <string name="pk_use_directory_pick">prefUseDirectoryPick</string>
+    <string name="pk_https_enabled">prefHttpsEnabled</string>
     <string name="qrIntentAction">net.basov.lws.qr.ENCODE</string>
     <string name="notif_ch_id">lWS_notification_channel</string>
     <string name="notif_ch_hr">lWS operation status</string>

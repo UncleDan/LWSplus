@@ -1,1 +1,13 @@
 
+
+# Keep Bouncy Castle classes used reflectively in SslHelper for cert generation
+-keep class org.bouncycastle.** { *; }
+-dontwarn org.bouncycastle.**
+
+# Keep sun.security classes used as fallback in SslHelper
+-keep class sun.security.** { *; }
+-dontwarn sun.security.**
+
+# AndroidX Preference
+-keep class androidx.preference.** { *; }
+-dontwarn androidx.preference.**

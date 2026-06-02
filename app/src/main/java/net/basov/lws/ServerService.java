@@ -3,22 +3,7 @@
  * Copyright (C) 2009-2014 Markus Bode
  *
  * Licensed under the GNU General Public License v3
- * 
- * This program is free software: you can redistribute it and/or modify
- * it under the terms of the GNU General Public License as published by
- * the Free Software Foundation, either version 3 of the License, or
- * (at your option) any later version.
- *
- * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
- * GNU General Public License for more details.
- *
- * You should have received a copy of the GNU General Public License
- * along with this program.  If not, see <http://www.gnu.org/licenses/>.
- *
  */
-
 package net.basov.lws;
 
 import android.app.Notification;
@@ -33,226 +18,336 @@ import android.content.IntentFilter;
 import android.content.SharedPreferences;
 import android.graphics.BitmapFactory;
 import android.net.ConnectivityManager;
-import android.net.NetworkInfo;
-import android.net.wifi.SupplicantState;
-import android.net.wifi.WifiInfo;
+import android.net.Network;
+import android.net.NetworkCapabilities;
+import android.net.NetworkRequest;
 import android.net.wifi.WifiManager;
 import android.os.Binder;
 import android.os.Build;
 import android.os.Handler;
 import android.os.IBinder;
-import android.preference.PreferenceManager;
 import android.util.Log;
+
+import androidx.preference.PreferenceManager;
 
 import java.lang.reflect.Method;
 import java.net.InetAddress;
 import java.net.NetworkInterface;
+import java.net.ServerSocket;
 import java.net.SocketException;
 import java.util.Enumeration;
 
 import static net.basov.lws.Constants.*;
 
 public class ServerService extends Service {
+
     private NotificationManager mNM;
     private Server server;
     private boolean isRunning = false;
     private String ipAddress = "";
     private static Handler gHandler;
-    private static BroadcastReceiver mReceiver = null;
+
+    // Legacy broadcast receiver (API < 24)
+    private static BroadcastReceiver mLegacyReceiver = null;
+    // Modern network callback (API >= 24)
+    private ConnectivityManager.NetworkCallback mNetworkCallback = null;
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
-        
         if (intent != null
-            && intent.getAction() != null
-            && intent.getAction().equals(ACTION_STOP)
-            ) stopServer();
-        
+                && intent.getAction() != null
+                && intent.getAction().equals(ACTION_STOP))
+            stopServer();
         return super.onStartCommand(intent, flags, startId);
     }
 
     @Override
     public void onCreate() {
-        mNM = (NotificationManager)getSystemService(NOTIFICATION_SERVICE);      
+        mNM = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
     }
+
+    // -------------------------------------------------------------------------
+    // Start / stop
+    // -------------------------------------------------------------------------
 
     public void startServer(Handler handler) {
         ServerService.gHandler = handler;
         try {
-            WifiManager wifiManager =
-                    (WifiManager) getApplicationContext().getSystemService(WIFI_SERVICE);
-            // Check Tethering AP state
-            Boolean isWifiAPEnabled = isSharingWiFi(wifiManager);
-            // Check WiFi state
-            WifiInfo wifiInfo = wifiManager.getConnectionInfo();
- 
-            final SharedPreferences sharedPreferences =
+            final SharedPreferences prefs =
                     PreferenceManager.getDefaultSharedPreferences(getApplicationContext());
 
-            // Start server
-            isRunning = true;
-            if (isWifiAPEnabled) {
-                ipAddress = getAPIpAddress();         
-            } else {
-                ipAddress = intToIp(wifiInfo.getIpAddress());
-            }
-            int port = Integer.valueOf(
-                    sharedPreferences.getString(
-                            getString(R.string.pk_port),
-                            "8080"
-                    )
-            );
+            boolean httpsEnabled = prefs.getBoolean(getString(R.string.pk_https_enabled), false);
 
-            if (
-                (
-                (!wifiManager.isWifiEnabled())
-                || (wifiInfo.getSupplicantState() != SupplicantState.COMPLETED)
-                || (wifiInfo.getIpAddress() == 0)
-                )
-                && !isWifiAPEnabled
-                ) {
-                ipAddress="127.0.0.1";
+            // Resolve IP address
+            ipAddress = resolveIpAddress();
+            if (ipAddress.isEmpty()) {
+                ipAddress = "127.0.0.1";
                 StartActivity.putToLogScreen(
-                        "Connected to loopback interface (127.0.0.1)\nTo change it connect to a WiFi-network or start Tethering, then restart server.",
-                        gHandler,
-                        true
-                );
+                        "Connected to loopback (127.0.0.1)\n" +
+                                "Connect to WiFi or start Tethering, then restart.",
+                        gHandler, true);
             }
-            
-            server = new Server(
-                    gHandler,
-                    sharedPreferences.getString(getString(R.string.pk_document_root), ""),
-                    ipAddress,
-                    port,
-                    getApplicationContext()
-            );
+
+            int port = parsePort(prefs.getString(getString(R.string.pk_port), "8080"));
+            String docRoot = prefs.getString(getString(R.string.pk_document_root), "");
+
+            if (httpsEnabled) {
+                // HTTPS: create SSLServerSocket via SslHelper
+                try {
+                    ServerSocket sslSocket = SslHelper.createServerSocket(
+                            getApplicationContext(), ipAddress, port);
+                    server = new Server(gHandler, docRoot, sslSocket, getApplicationContext());
+                    String fp = SslHelper.getCertificateFingerprint(getApplicationContext());
+                    StartActivity.putToLogScreen(
+                            "I: HTTPS server at https://" + ipAddress + ":" + port
+                                    + "\nCert SHA-256: " + fp, gHandler);
+                    startForegroundNotification("HTTPS " + ipAddress + ":" + port);
+                } catch (Exception e) {
+                    Log.e(LOG_TAG, "SSL setup failed, falling back to HTTP: " + e.getMessage());
+                    StartActivity.putToLogScreen(
+                            "E: HTTPS setup failed (" + e.getMessage() + "). Starting HTTP instead.", gHandler);
+                    server = new Server(gHandler, docRoot, ipAddress, port, getApplicationContext());
+                    startForegroundNotification("HTTP " + ipAddress + ":" + port);
+                }
+            } else {
+                server = new Server(gHandler, docRoot, ipAddress, port, getApplicationContext());
+                StartActivity.putToLogScreen(
+                        "I: HTTP server at http://" + ipAddress + ":" + port, gHandler);
+                startForegroundNotification("HTTP " + ipAddress + ":" + port);
+            }
+
+            isRunning = true;
             server.start();
-
-            startForegroundService("Running on " + ipAddress + ":" + port);
-
-            StartActivity.putToLogScreen(
-                    "I: Web server address http://"
-                    + ipAddress
-                    + ":"
-                    + port,
-                    gHandler
-            );
-
-            // register broadcast receiver to monitor WiFi state
-            if (mReceiver == null) {
-                mReceiver = new BroadcastReceiver() {
-                    @Override
-                    public void onReceive(Context context, Intent intent) {
-
-                        if (getIpAddress().equals("127.0.0.1")) return;
-                        
-                        NetworkInfo info = intent.getParcelableExtra(WifiManager.EXTRA_NETWORK_INFO);
-                        if (info != null && info.getState() == NetworkInfo.State.DISCONNECTED) {
-                            StartActivity.putToLogScreen(
-                                    "I: Web server stopped because WiFi disconnected.",
-                                    gHandler
-                            );
-                            stopServer();
-                        }
-
-                        Integer tetheringState = intent.getIntExtra(WifiManager.EXTRA_WIFI_STATE, 0);                     
-                        if (tetheringState > 10) tetheringState -= 10; // Old android fix
-                        if (tetheringState == 10) {
-                            StartActivity.putToLogScreen(
-                                    "I: Web server stopped because AP switched off.",
-                                    gHandler
-                            );
-                            stopServer();
-                        }
-                    }
-                };
-                IntentFilter filter = new IntentFilter();
-                filter.addAction(ConnectivityManager.CONNECTIVITY_ACTION);
-                filter.addAction(WifiManager.SUPPLICANT_STATE_CHANGED_ACTION);
-                filter.addAction("android.net.wifi.WIFI_AP_STATE_CHANGED");
-                registerReceiver(mReceiver, filter);
-            }
+            registerNetworkMonitor();
 
         } catch (Exception e) {
             isRunning = false;
             mNM.cancel(NOTIFICATION_ID);
-            Log.e(LOG_TAG, e.getMessage()+ "(from ServerService.startServer())");
+            Log.e(LOG_TAG, "startServer: " + e.getMessage());
             StartActivity.putToLogScreen("E: " + e.getMessage(), gHandler);
         }
-    }
-
-    private static String intToIp(int i) {
-        return ((i       ) & 0xFF) + "." +
-               ((i >>  8 ) & 0xFF) + "." +
-               ((i >> 16 ) & 0xFF) + "." +
-               ( i >> 24   & 0xFF);
     }
 
     public void stopServer() {
         isRunning = false;
         ipAddress = "";
-        mNM.cancel(NOTIFICATION_ID);       
-        try {
-            //TODO: Exception when unregister receiver which is new...
-            if (mReceiver != null) {
-                unregisterReceiver(mReceiver);
-                mReceiver = null;
-            }
-        } catch (IllegalArgumentException e) {
-            StartActivity.putToLogScreen(
-                    "E: Receiver unregister error again :( (stopServer())",
-                    gHandler
-            );
-            Log.e(LOG_TAG, e.getMessage() + "on ServerService.stopServer()");
-        }
-        if (null != server) {
+        mNM.cancel(NOTIFICATION_ID);
+        unregisterNetworkMonitor();
+        if (server != null) {
             server.stopServer();
-            server.interrupt();          	
+            server.interrupt();
         }
-        stopForeground(true);
+        // API 33+ requires int flag; older APIs still accept the boolean overload
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+            stopForeground(STOP_FOREGROUND_REMOVE);
+        } else {
+            //noinspection deprecation
+            stopForeground(true);
+        }
         stopSelf();
     }
 
-    private void startForegroundService(String message) {
-        if (null == message || message.length()==0) return;
+    // -------------------------------------------------------------------------
+    // Network monitoring — modern (API 24+) and legacy paths
+    // -------------------------------------------------------------------------
 
-        // FIX: FLAG_IMMUTABLE is mandatory on Android 12+ (API 31).
-        // Use a compat flag that adds FLAG_IMMUTABLE only when running on API 23+
-        // (where it is available) so the code still compiles against minSdk 10.
-        int pendingFlags = android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.M
+    @SuppressWarnings("deprecation")
+    private void registerNetworkMonitor() {
+        if (ipAddress.equals("127.0.0.1")) return;
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+            ConnectivityManager cm =
+                    (ConnectivityManager) getSystemService(CONNECTIVITY_SERVICE);
+            if (cm == null) return;
+            mNetworkCallback = new ConnectivityManager.NetworkCallback() {
+                @Override
+                public void onLost(Network network) {
+                    if (isRunning) {
+                        StartActivity.putToLogScreen(
+                                "I: Server stopped — network lost.", gHandler);
+                        stopServer();
+                    }
+                }
+            };
+            NetworkRequest req = new NetworkRequest.Builder()
+                    .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                    .build();
+            cm.registerNetworkCallback(req, mNetworkCallback);
+        } else {
+            // Legacy broadcast path for API < 24
+            mLegacyReceiver = new BroadcastReceiver() {
+                @Override
+                public void onReceive(Context context, Intent intent) {
+                    if (!isRunning || ipAddress.equals("127.0.0.1")) return;
+                    android.net.NetworkInfo info =
+                            intent.getParcelableExtra(WifiManager.EXTRA_NETWORK_INFO);
+                    if (info != null &&
+                            info.getState() == android.net.NetworkInfo.State.DISCONNECTED) {
+                        StartActivity.putToLogScreen(
+                                "I: Server stopped — WiFi disconnected.", gHandler);
+                        stopServer();
+                    }
+                }
+            };
+            IntentFilter filter = new IntentFilter();
+            filter.addAction(ConnectivityManager.CONNECTIVITY_ACTION);
+            filter.addAction("android.net.wifi.WIFI_AP_STATE_CHANGED");
+            registerReceiver(mLegacyReceiver, filter);
+        }
+    }
+
+    private void unregisterNetworkMonitor() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && mNetworkCallback != null) {
+            try {
+                ConnectivityManager cm =
+                        (ConnectivityManager) getSystemService(CONNECTIVITY_SERVICE);
+                if (cm != null) cm.unregisterNetworkCallback(mNetworkCallback);
+            } catch (Exception e) {
+                Log.w(LOG_TAG, "unregister network callback: " + e.getMessage());
+            }
+            mNetworkCallback = null;
+        } else if (mLegacyReceiver != null) {
+            try {
+                unregisterReceiver(mLegacyReceiver);
+            } catch (IllegalArgumentException e) {
+                Log.w(LOG_TAG, "unregister legacy receiver: " + e.getMessage());
+            }
+            mLegacyReceiver = null;
+        }
+    }
+
+    // -------------------------------------------------------------------------
+    // IP address resolution
+    // -------------------------------------------------------------------------
+
+    /**
+     * Returns the best available local IP address.
+     * Prefers a hotspot/AP address, then WiFi, then any site-local address.
+     * Returns empty string if nothing is found (caller will fall back to loopback).
+     */
+    private String resolveIpAddress() {
+        WifiManager wm = (WifiManager)
+                getApplicationContext().getSystemService(WIFI_SERVICE);
+        if (wm != null && isSharingWiFi(wm)) {
+            String ap = getAPIpAddress();
+            if (!ap.isEmpty()) return ap;
+        }
+        // Use ConnectivityManager + LinkProperties on API 29+ to avoid
+        // deprecated WifiInfo.getIpAddress()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            String ip = getIpAddressModern();
+            if (!ip.isEmpty()) return ip;
+        }
+        // Legacy WifiInfo path for API < 29
+        if (wm != null) {
+            //noinspection deprecation
+            android.net.wifi.WifiInfo info = wm.getConnectionInfo();
+            if (info != null) {
+                int ipInt = info.getIpAddress();
+                if (ipInt != 0) return intToIp(ipInt);
+            }
+        }
+        return "";
+    }
+
+    @androidx.annotation.RequiresApi(api = Build.VERSION_CODES.Q)
+    private String getIpAddressModern() {
+        ConnectivityManager cm =
+                (ConnectivityManager) getSystemService(CONNECTIVITY_SERVICE);
+        if (cm == null) return "";
+        Network active = cm.getActiveNetwork();
+        if (active == null) return "";
+        android.net.LinkProperties lp = cm.getLinkProperties(active);
+        if (lp == null) return "";
+        for (android.net.LinkAddress la : lp.getLinkAddresses()) {
+            InetAddress addr = la.getAddress();
+            if (!addr.isLoopbackAddress() && addr instanceof java.net.Inet4Address) {
+                return addr.getHostAddress();
+            }
+        }
+        return "";
+    }
+
+    private static String intToIp(int i) {
+        return ((i) & 0xFF) + "."
+                + ((i >> 8) & 0xFF) + "."
+                + ((i >> 16) & 0xFF) + "."
+                + (i >> 24 & 0xFF);
+    }
+
+    @SuppressWarnings("JavaReflectionMemberAccess")
+    private static boolean isSharingWiFi(final WifiManager manager) {
+        try {
+            final Method method = manager.getClass().getDeclaredMethod("isWifiApEnabled");
+            method.setAccessible(true);
+            return (Boolean) method.invoke(manager);
+        } catch (final Throwable ignored) {}
+        return false;
+    }
+
+    private String getAPIpAddress() {
+        try {
+            Enumeration<NetworkInterface> interfaces = NetworkInterface.getNetworkInterfaces();
+            while (interfaces.hasMoreElements()) {
+                NetworkInterface ni = interfaces.nextElement();
+                String name = ni.getName().toLowerCase();
+                if (!name.contains("wlan") && !name.contains("ap")) continue;
+                Enumeration<InetAddress> addrs = ni.getInetAddresses();
+                while (addrs.hasMoreElements()) {
+                    InetAddress addr = addrs.nextElement();
+                    if (addr.isSiteLocalAddress() && addr instanceof java.net.Inet4Address)
+                        return addr.getHostAddress();
+                }
+            }
+        } catch (SocketException e) {
+            Log.e(LOG_TAG, "getAPIpAddress: " + e.getMessage());
+        }
+        return "";
+    }
+
+    // -------------------------------------------------------------------------
+    // Foreground notification
+    // -------------------------------------------------------------------------
+
+    private void startForegroundNotification(String message) {
+        if (message == null || message.isEmpty()) return;
+
+        int pendingFlags = Build.VERSION.SDK_INT >= Build.VERSION_CODES.M
                 ? PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
                 : PendingIntent.FLAG_UPDATE_CURRENT;
 
         PendingIntent contentIntent = PendingIntent.getActivity(
-                this,
-                Constants.MAIN_SCREEN_REQUEST,
-                new Intent(this, StartActivity.class),
-                pendingFlags
-        );
+                this, MAIN_SCREEN_REQUEST,
+                new Intent(this, StartActivity.class), pendingFlags);
+
         Intent stopIntent = new Intent(this, ServerService.class);
-        stopIntent.setAction(Constants.ACTION_STOP);
-        PendingIntent stopPendingIntent = PendingIntent.getService(
-                this,
-                Constants.STOP_SERVICE_REQUEST,
-                stopIntent,
-                pendingFlags
-        );
-        if (android.os.Build.VERSION.SDK_INT >= Build.VERSION_CODES.JELLY_BEAN) {
-            Notification.Builder notificationBuilder = new Notification.Builder(this)
-                .setSmallIcon(R.mipmap.lws_ic)
+        stopIntent.setAction(ACTION_STOP);
+        PendingIntent stopPI = PendingIntent.getService(
+                this, STOP_SERVICE_REQUEST, stopIntent, pendingFlags);
+
+        Notification.Builder nb;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            nb = new Notification.Builder(this, getString(R.string.notif_ch_id));
+        } else {
+            //noinspection deprecation
+            nb = new Notification.Builder(this);
+        }
+
+        nb.setSmallIcon(R.mipmap.lws_ic)
                 .setLargeIcon(BitmapFactory.decodeResource(getResources(), R.mipmap.lws_ic))
                 .setContentTitle(getString(R.string.app_name))
                 .setContentText(message)
                 .setWhen(System.currentTimeMillis())
                 .setContentIntent(contentIntent)
-                .addAction(0, "Stop service", stopPendingIntent)
+                .addAction(0, "Stop", stopPI)
                 .setOngoing(true);
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {              
-                notificationBuilder.setChannelId(this.getString(R.string.notif_ch_id));
-            }        
-            startForeground(NOTIFICATION_ID, notificationBuilder.build());
-        }
+
+        startForeground(NOTIFICATION_ID, nb.build());
     }
+
+    // -------------------------------------------------------------------------
+    // Binder / lifecycle
+    // -------------------------------------------------------------------------
 
     @Override
     public IBinder onBind(Intent intent) {
@@ -263,72 +358,34 @@ public class ServerService extends Service {
     private final IBinder mBinder = new LocalBinder();
 
     public class LocalBinder extends Binder {
-        ServerService getService() {
-            return ServerService.this;
-        }
+        ServerService getService() { return ServerService.this; }
     }
 
-    public boolean isRunning() {
-        return isRunning;
-    }
+    public boolean isRunning() { return isRunning; }
+    public String getIpAddress() { return ipAddress; }
 
     @Override
     public void onDestroy() {
         stopServer();
-        stopSelf();      
         super.onDestroy();
     }
 
     @Override
     public void onTaskRemoved(Intent rootIntent) {
         stopServer();
-        stopSelf();      
         super.onTaskRemoved(rootIntent);
     }
 
-    public String getIpAddress() { return ipAddress; }
+    // -------------------------------------------------------------------------
+    // Helpers
+    // -------------------------------------------------------------------------
 
-    // Code from https://stackoverflow.com/a/20432036
-    // Check Tethering AP enabled
-    private static boolean isSharingWiFi(final WifiManager manager) {
+    private static int parsePort(String s) {
         try {
-            final Method method = manager.getClass().getDeclaredMethod("isWifiApEnabled");
-            method.setAccessible(true); //in the case of visibility change in future APIs
-            return (Boolean) method.invoke(manager);
+            int p = Integer.parseInt(s);
+            return (p >= 1024 && p <= 65535) ? p : 8080;
+        } catch (NumberFormatException e) {
+            return 8080;
         }
-        catch (final Throwable ignored) { }
-        return false;
-    }
-    
-    // Code from https://stackoverflow.com/questions/17302220/android-get-ip-address-of-a-hotspot-providing-device
-    // Get IP address in WiFi hotspot (tethering) mode
-    private String getAPIpAddress() {
-        String ip = "";
-        try {
-            Enumeration<NetworkInterface> enumNetworkInterfaces = NetworkInterface
-                .getNetworkInterfaces();
-            while (enumNetworkInterfaces.hasMoreElements()) {
-                NetworkInterface networkInterface = enumNetworkInterfaces
-                    .nextElement();
-                Enumeration<InetAddress> enumInetAddress = networkInterface
-                    .getInetAddresses();
-                while (enumInetAddress.hasMoreElements()) {
-                    InetAddress inetAddress = enumInetAddress.nextElement();
-
-                    if (inetAddress.isSiteLocalAddress()
-                           && (
-                               networkInterface.getName().toLowerCase().contains("wlan")
-                               || networkInterface.getName().toLowerCase().contains("ap")
-                           )
-                       ) {
-                        ip = inetAddress.getHostAddress();
-                    }
-                }
-            }
-
-        } catch (SocketException e) {
-            Log.e(LOG_TAG, e.getMessage());
-        }
-        return ip;
     }
 }

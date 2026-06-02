@@ -1,23 +1,22 @@
 apply plugin: 'com.android.application'
 
 android {
-    // FIX: compile/target SDK bumped to 34 (Android 14) — required by Play Store
-    // since August 2024 for existing apps, and necessary to avoid build warnings
-    // about deprecated APIs on modern toolchains.
-    compileSdkVersion 34
-    buildToolsVersion '34.0.0'
+    compileSdk 36           // Android 16 (API 36)
+    buildToolsVersion '35.0.0'
+
+    namespace 'net.basov.lws'
 
     defaultConfig {
-        // Keep two lines around applicationId unchanged to allow use of patch for F-Droid build
+        // Keep two lines around applicationId unchanged (F-Droid patch anchor)
 
         applicationId "net.basov.lws.fdroid"
 
         // End of strings reserved for F-Droid patch
-        minSdkVersion 10
-        targetSdkVersion 34
+        minSdk 21           // Drop legacy cruft; covers 99%+ of active devices
+        targetSdk 36        // Android 16
 
-        versionCode 70001
-        versionName "07.00.01"
+        versionCode 70002
+        versionName "07.00.02"
     }
 
     applicationVariants.all { variant ->
@@ -28,27 +27,32 @@ android {
                     copy {
                         from variant.mappingFile
                         into output.outputFile.parent
-                        rename { String fileName ->
-                            "lWS." + versionName + "_mapping.txt"
-                        }
+                        rename { fileName -> "lWS.${versionName}_mapping.txt" }
                     }
                 }
             }
         }
     }
 
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
     buildTypes {
         release {
             minifyEnabled true
             shrinkResources true
-            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.txt'
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'),
+                    'proguard-rules.txt'
             zipAlignEnabled true
             resValue "string", "git_describe", getGitRevParseInfo("describe --tags --abbrev=1")
         }
         betta {
             minifyEnabled true
             shrinkResources true
-            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.txt'
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'),
+                    'proguard-rules.txt'
             debuggable false
             resValue "string", "git_describe", getGitRevParseInfo("describe --tags --abbrev=1")
         }
@@ -59,12 +63,19 @@ android {
     }
 }
 
+dependencies {
+    // AndroidX Preference — replaces deprecated android.preference.*
+    implementation 'androidx.preference:preference:1.2.1'
+    // Core KTX for annotations (@RequiresApi etc.)
+    implementation 'androidx.core:core:1.13.1'
+    // Bouncy Castle is bundled in Android; no extra dep needed for SSL cert generation
+}
+
 static def getGitRevParseInfo(what) {
     try {
-        def cmd = "git " + what + " HEAD"
-        def proc = cmd.execute()
-        return proc.text.trim()
-    } catch (Exception e) {
+        def proc = ("git " + what + " HEAD").execute()
+        return proc.text.trim() ?: "unknown"
+    } catch (Exception ignored) {
         return "unknown"
     }
 }

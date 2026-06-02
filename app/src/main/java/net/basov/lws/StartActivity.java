@@ -42,7 +42,7 @@ import android.os.Environment;
 import android.os.Handler;
 import android.os.IBinder;
 import android.os.Message;
-import android.preference.PreferenceManager;
+import androidx.preference.PreferenceManager;
 import android.util.Log;
 import android.view.View;
 import android.view.View.OnClickListener;
@@ -284,8 +284,12 @@ public class StartActivity extends Activity {
                 viewAddress.setText(ipAddress);
                 viewAddress.setTextColor(0xFFFFFF00);
 
+                final SharedPreferences prefsForUrl =
+                        PreferenceManager.getDefaultSharedPreferences(this);
+                boolean httpsOn = prefsForUrl.getBoolean(
+                        getString(R.string.pk_https_enabled), false);
                 final String url =
-                        "http://"
+                        (httpsOn ? "https://" : "http://")
                         + ipAddress
                         + ":"
                         + port

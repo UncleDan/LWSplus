@@ -1,31 +1,48 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android"
-      package="net.basov.lws">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <!-- Storage permissions: WRITE limited to API ≤ 18, READ needed up to API 32 -->
+    <!--
+        Storage: WRITE capped to API 18 (removed in API 19).
+        READ capped to API 32 (replaced by granular media permissions in API 33+).
+        At minSdk 21 the WRITE block is technically unreachable, but kept for
+        F-Droid builds that may lower minSdk via patch.
+    -->
     <uses-permission
-        android:maxSdkVersion="18"
-        android:name="android.permission.WRITE_EXTERNAL_STORAGE" />
+        android:name="android.permission.WRITE_EXTERNAL_STORAGE"
+        android:maxSdkVersion="18" />
     <uses-permission
         android:name="android.permission.READ_EXTERNAL_STORAGE"
         android:maxSdkVersion="32" />
 
-    <uses-permission android:name="android.permission.INTERNET"/>
+    <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
-    <!-- FOREGROUND_SERVICE is a normal permission since API 28; no minSdkVersion needed -->
+    <!-- FOREGROUND_SERVICE: normal permission since API 28 -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <!--
+        FOREGROUND_SERVICE_DATA_SYNC: required from API 34 when
+        foregroundServiceType="dataSync" is declared on the service.
+    -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
 
-    <application android:icon="@mipmap/lws_ic"
+    <application
+        android:icon="@mipmap/lws_ic"
         android:theme="@style/AppTheme"
         android:label="@string/app_name"
-        android:allowBackup="true">
+        android:allowBackup="true"
+        android:dataExtractionRules="@xml/data_extraction_rules"
+        android:fullBackupContent="@xml/backup_rules">
 
-        <!-- FIX: android:exported required on API 31+ for activities with intent-filters -->
-        <activity android:name=".StartActivity"
-                android:label="@string/app_name"
-                android:exported="true"
-                android:launchMode="singleInstance">
+        <!--
+            android:exported is mandatory on API 31+ for components with intent-filters.
+            StartActivity is the MAIN/LAUNCHER entry point → exported="true".
+        -->
+        <activity
+            android:name=".StartActivity"
+            android:label="@string/app_name"
+            android:exported="true"
+            android:launchMode="singleInstance">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -42,10 +59,16 @@
             </intent-filter>
         </activity>
 
-        <service android:name=".ServerService"
+        <!--
+            foregroundServiceType="dataSync" required from API 34.
+            FOREGROUND_SERVICE_DATA_SYNC permission declared above.
+        -->
+        <service
+            android:name=".ServerService"
             android:exported="false"
             android:stopWithTask="false"
-            android:foregroundServiceType="dataSync"/>
+            android:foregroundServiceType="dataSync" />
+
     </application>
 
 </manifest>

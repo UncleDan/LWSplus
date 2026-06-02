@@ -1,12 +1,11 @@
-// Top-level build file
-// FIX: jcenter() is deprecated and shut down; replaced with mavenCentral()
 buildscript {
     repositories {
         google()
         mavenCentral()
     }
     dependencies {
-        classpath 'com.android.tools.build:gradle:8.2.2'
+        // AGP 8.7.x supports compileSdk 36 (Android 16)
+        classpath 'com.android.tools.build:gradle:8.7.3'
     }
 }
 
