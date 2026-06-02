@@ -114,7 +114,7 @@ Repo: https://github.com/TUO_UTENTE/lws-plus.git
 
 Builds:
   - versionName: '1.0.0'
-    versionCode: 70002
+    versionCode: 10000
     commit: v1.0.0
     subdir: app
     gradle:
@@ -125,7 +125,7 @@ Builds:
 AutoUpdateMode: Version v%v
 UpdateCheckMode: Tags
 CurrentVersion: '1.0.0'
-CurrentVersionCode: 70002
+CurrentVersionCode: 10000
 ```
 
 > **Nota sul flavor `fdroid`:** il `build.gradle` originale di lWS prevede già il flavor `fdroid` tramite commenti di patch attorno ad `applicationId`. F-Droid usa questo meccanismo per distinguere le build. Il flavor è già correttamente configurato nel progetto.
@@ -150,7 +150,7 @@ Prima di inviare la pull request, verificare che F-Droid riesca a compilare il p
 
 ```bash
 # Dalla root di fdroiddata (richiede Android SDK)
-fdroid build --verbose net.basov.lws.fdroid:70002
+fdroid build --verbose net.basov.lws.fdroid:10000
 ```
 
 Se la build ha successo il file APK viene generato in `unsigned/`.
@@ -208,7 +208,7 @@ Aggiungere in `metadata/net.basov.lws.fdroid.yml`:
 
 ```yaml
   - versionName: '1.1.0'
-    versionCode: 70003
+    versionCode: 10001
     commit: v1.1.0
     subdir: app
     gradle:

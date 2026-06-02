@@ -15,19 +15,19 @@ android {
         minSdk 21           // Drop legacy cruft; covers 99%+ of active devices
         targetSdk 36        // Android 16
 
-        versionCode 70002
-        versionName "07.00.02"
+        versionCode 10000
+        versionName "1.0.0"
     }
 
     applicationVariants.all { variant ->
         variant.outputs.all { output ->
-            outputFileName = "lWS.${variant.versionName}.apk"
+            outputFileName = "LWSplus.${variant.versionName}.apk"
             if (variant.getBuildType().isMinifyEnabled()) {
                 variant.assemble.doLast {
                     copy {
                         from variant.mappingFile
                         into output.outputFile.parent
-                        rename { fileName -> "lWS.${versionName}_mapping.txt" }
+                        rename { fileName -> "LWSplus.${versionName}_mapping.txt" }
                     }
                 }
             }

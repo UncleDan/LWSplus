@@ -62,7 +62,7 @@ La build debug non richiede un keystore personale ed è sufficiente per l'instal
 2. Al termine compare una notifica in basso a destra: cliccare **locate** per aprire la cartella.
 3. Il file si trova in:
    ```
-   app/build/outputs/apk/debug/lWS.07.00.02-debug.apk
+   app/build/outputs/apk/debug/LWSplus.1.0.0-debug.apk
    ```
 
 ### Tramite terminale (Gradle wrapper)
@@ -110,7 +110,7 @@ Un APK firmato con una chiave personale è necessario per pubblicare su F-Droid 
 
 Il file firmato si trova in:
 ```
-app/build/outputs/apk/release/lWS.07.00.02.apk
+app/build/outputs/apk/release/LWSplus.1.0.0.apk
 ```
 
 ### Alternativa da terminale
@@ -123,8 +123,8 @@ app/build/outputs/apk/release/lWS.07.00.02.apk
 apksigner sign \
   --ks ~/keystore/lwsplus.jks \
   --ks-key-alias lwsplus \
-  --out lWS.07.00.02-signed.apk \
-  app/build/outputs/apk/release/lWS.07.00.02.apk
+  --out LWSplus.1.0.0-signed.apk \
+  app/build/outputs/apk/release/LWSplus.1.0.0.apk
 ```
 
 ---
@@ -141,7 +141,7 @@ apksigner sign \
    ```
 4. Installare:
    ```bash
-   adb install app/build/outputs/apk/debug/lWS.07.00.02-debug.apk
+   adb install app/build/outputs/apk/debug/LWSplus.1.0.0-debug.apk
    ```
 
 ### Trasferimento diretto
